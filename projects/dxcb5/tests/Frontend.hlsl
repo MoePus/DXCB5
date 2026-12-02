@@ -55,6 +55,20 @@ float4 shade(float4 color : COLOR0) : SV_Target0 {
   arr[wi] = color.z;
   return float4(arr[ri], arr[0], arr[7], 1.0);
 }
+#elif TEST_SPECIAL_FLOAT
+float4 shade(float4 color : COLOR0) : SV_Target0 {
+  float a = isnan(color.x) ? 1.0 : 0.0;
+  float b = isinf(color.y) ? 1.0 : 0.0;
+  float c = isfinite(color.z) ? 1.0 : 0.0;
+  float d = isnormal(color.w) ? 1.0 : 0.0;
+  if (!isfinite(color.x))
+    a += 2.0;
+  if (!isinf(color.y))
+    b += 2.0;
+  if (!isnormal(color.w))
+    d += 2.0;
+  return float4(a, b, c, d);
+}
 #elif TEST_DOUBLE
 float4 shade(float4 color : COLOR0) : SV_Target0 {
   double d = 2.0 + (double)color.x;

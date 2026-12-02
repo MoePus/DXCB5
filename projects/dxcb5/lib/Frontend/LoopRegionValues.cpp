@@ -84,7 +84,8 @@ bool StableCall(const CallInst &Call) {
   case Op::CBufferLoadLegacy:
     return Call.getNumArgOperands() == 3 && IsConstantBufferLoad(Call);
   case Op::Dot2: case Op::Dot3: case Op::Dot4:
-  case Op::IsNaN: case Op::IsFinite: case Op::FAbs:
+  case Op::IsNaN: case Op::IsInf: case Op::IsFinite: case Op::IsNormal:
+  case Op::FAbs:
   case Op::Sqrt: case Op::Rsqrt: case Op::FMad:
   case Op::FMin: case Op::FMax: case Op::Saturate:
     return Call.doesNotAccessMemory();

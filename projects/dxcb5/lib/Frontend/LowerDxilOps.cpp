@@ -339,6 +339,38 @@ bool SsaLowerer::LowerMath(CallInst &Call, unsigned OpNumber) {
     Emit(D3D10_SB_OPCODE_NE, Result, {From, From}, Precise);
     return Error.empty();
   }
+  if (Opcode == Op::IsInf) {
+    const auto From = Source(Call.getArgOperand(1));
+    const Operand Inf{OperandKind::Immediate, 0x7f800000u};
+    Emit(D3D10_SB_OPCODE_EQ, Result, {AbsMirOperand(Ssa, From), Inf}, Precise);
+    return Error.empty();
+  }
+  if (Opcode == Op::IsFinite) {
+    // Bitwise exponent check ((bits & 0x7f800000) != 0x7f800000) avoids
+    // NOT(LT(|x|, +inf)) -> GE(|x|, +inf) miscompiling !isfinite(NaN) when
+    // --nan-safe is off.
+    const auto From = Source(Call.getArgOperand(1));
+    const Operand ExpMask{OperandKind::Immediate, 0x7f800000u};
+    const Operand ExpBits = AllocTemp(1);
+    Emit(D3D10_SB_OPCODE_AND, ExpBits, {From, ExpMask}, Precise);
+    Emit(D3D10_SB_OPCODE_INE, Result, {ExpBits, ExpMask}, Precise);
+    return Error.empty();
+  }
+  if (Opcode == Op::IsNormal) {
+    // Biased exponent in [1, 254] <=> ((bits & 0x7f800000) - 0x00800000) <u 0x7f000000.
+    // Classifies subnormals as false regardless of denorm mode and keeps
+    // !isnormal(NaN) exact under NOT(ULT) -> UGE.
+    const auto From = Source(Call.getArgOperand(1));
+    const Operand ExpBits = AllocTemp(1);
+    const Operand Shifted = AllocTemp(1);
+    Emit(D3D10_SB_OPCODE_AND, ExpBits,
+         {From, Operand{OperandKind::Immediate, 0x7f800000u}}, Precise);
+    Emit(D3D10_SB_OPCODE_IADD, Shifted,
+         {ExpBits, Operand{OperandKind::Immediate, 0xff800000u}}, Precise);
+    Emit(D3D10_SB_OPCODE_ULT, Result,
+         {Shifted, Operand{OperandKind::Immediate, 0x7f000000u}}, Precise);
+    return Error.empty();
+  }
   if (Opcode == Op::Dot2 || Opcode == Op::Dot3 || Opcode == Op::Dot4) {
     const unsigned Count = OpNumber - static_cast<unsigned>(Op::Dot2) + 2;
     const auto A = VectorArgs(Call, 1, Count);
