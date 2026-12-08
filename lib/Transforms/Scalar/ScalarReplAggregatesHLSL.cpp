@@ -2702,6 +2702,32 @@ void SROA_Helper::RewriteBitCast(BitCastInst *BCI) {
       BCI->eraseFromParent();
       return;
     }
+    // HLSL Change: handle truncating struct bitcast where DstST is a prefix
+    // of SrcST (e.g. `(BaseStruct)LargerStruct` in HLSL), rewriting BCI
+    // against the matching prefix of NewElts instead of leaving BCI alive.
+    if (DstST->getNumElements() < SrcST->getNumElements() &&
+        DstST->getNumElements() <= NewElts.size()) {
+      bool IsPrefix = true;
+      for (unsigned i = 0, e = DstST->getNumElements(); i < e; ++i) {
+        if (SrcST->getElementType(i) != DstST->getElementType(i)) {
+          IsPrefix = false;
+          break;
+        }
+      }
+      if (IsPrefix) {
+        if (!SROA_Helper::LowerMemcpy(BCI, /*annotation*/ nullptr, typeSys, DL,
+                                      DT, /*bAllowReplace*/ false)) {
+          SmallVector<Value *, 8> PrefixElts(
+              NewElts.begin(), NewElts.begin() + DstST->getNumElements());
+          IRBuilder<> BCIBuilder(BCI);
+          SROA_Helper PrefixHelper(BCI, PrefixElts, DeadInsts, typeSys, DL, DT);
+          PrefixHelper.RewriteForScalarRepl(BCI, BCIBuilder);
+        }
+        BCI->setOperand(0, UndefValue::get(Val->getType()));
+        DeadInsts.push_back(BCI);
+        return;
+      }
+    }
     assert(0 && "Type mismatch.");
     return;
   }
@@ -3009,6 +3035,9 @@ void SROA_Helper::RewriteForScalarRepl(Value *V, IRBuilder<> &Builder) {
     DXASSERT_LOCALVAR(
         PrevUse, &TheUse != PrevUse,
         "Infinite loop while SROA'ing value, use isn't getting eliminated.");
+    if (&TheUse == PrevUse)
+      llvm::report_fatal_error(
+          "Infinite loop while SROA'ing value, use isn't getting eliminated.");
     PrevUse = &TheUse;
 
     // Each of these must either call ->eraseFromParent()

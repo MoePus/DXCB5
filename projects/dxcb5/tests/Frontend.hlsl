@@ -8,11 +8,32 @@
 #if __SHADER_TARGET_STAGE != __SHADER_STAGE_VERTEX
 #error Unexpected vertex shader stage macro
 #endif
+#if TEST_STRUCT_PREFIX_CAST
+struct PrefixBase {
+  float4 position : POSITION;
+  float4 color : COLOR0;
+};
+struct PrefixExtended {
+  float4 position : POSITION;
+  float4 color : COLOR0;
+  float4 extra : TEXCOORD0;
+};
+float4 EvalPrefixBase(PrefixBase v, out float4 color) {
+  color = v.color;
+  return v.position;
+}
+float4 shade(PrefixExtended v, out float4 color : COLOR0) : SV_Position {
+  float4 pos = EvalPrefixBase((PrefixBase)v, color);
+  color += v.extra;
+  return pos;
+}
+#else
 float4 shade(float4 position : POSITION, out float4 color : COLOR0)
     : SV_Position {
   color = position;
   return position;
 }
+#endif
 #else
 #if __SHADER_TARGET_STAGE != __SHADER_STAGE_PIXEL
 #error Unexpected pixel shader stage macro
