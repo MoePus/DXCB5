@@ -106,7 +106,8 @@ void RemapComponentwiseSource(Operand &Src, uint8_t OldDestMask,
   RemapRelative(Src, Alloc);
   if (Src.Kind == OperandKind::Immediate || Src.Kind == OperandKind::Null ||
       Src.Kind == OperandKind::Resource || Src.Kind == OperandKind::Sampler ||
-      Src.Kind == OperandKind::Uav || Src.Kind == OperandKind::InputCoverage)
+      Src.Kind == OperandKind::Uav || Src.Kind == OperandKind::InputCoverage ||
+      Src.Kind == OperandKind::Rasterizer)
     return;
   if (Src.Kind == OperandKind::ImmediateVector) {
     RemapImmediateVectorSource(Src, OldDestMask, DestAlloc, Program, Interner);

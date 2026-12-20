@@ -43,6 +43,8 @@ D3D10_SB_OPERAND_TYPE RegisterType(OperandKind kind) {
     return D3D11_SB_OPERAND_TYPE_INPUT_COVERAGE_MASK;
   case OperandKind::OutputMask:
     return D3D10_SB_OPERAND_TYPE_OUTPUT_COVERAGE_MASK;
+  case OperandKind::Rasterizer:
+    return D3D10_SB_OPERAND_TYPE_RASTERIZER;
   case OperandKind::Null: return D3D10_SB_OPERAND_TYPE_NULL;
   }
   return D3D10_SB_OPERAND_TYPE_NULL;
@@ -97,6 +99,18 @@ COperandBase EncodeSource(const MirProgram &program, const Operand &source,
   }
   if (source.Kind == OperandKind::InputCoverage)
     return COperand(D3D11_SB_OPERAND_TYPE_INPUT_COVERAGE_MASK);
+  if (source.Kind == OperandKind::Rasterizer) {
+    COperandBase operand = COperand(D3D10_SB_OPERAND_TYPE_RASTERIZER);
+    operand.m_NumComponents = D3D10_SB_OPERAND_4_COMPONENT;
+    const auto swizzle = source.Swizzle;
+    if (scalar)
+      operand.SelectComponent(
+          static_cast<D3D10_SB_4_COMPONENT_NAME>(swizzle & 3u));
+    else
+      operand.SetSwizzle(swizzle & 3u, (swizzle >> 2) & 3u,
+                         (swizzle >> 4) & 3u, (swizzle >> 6) & 3u);
+    return operand;
+  }
   if (source.Kind == OperandKind::Sampler && !scalar)
     return COperand(type, source.Index);
   COperandBase operand = COperand4(type, source.Index);
@@ -206,6 +220,7 @@ void EncodeInstruction(CShaderAsm &assembler, const MirProgram &program,
         (opcode == D3D11_SB_OPCODE_GATHER4_C && i == 4) ||
         (opcode == D3D11_SB_OPCODE_GATHER4_PO_C && i == 5) ||
         (opcode == D3D11_SB_OPCODE_EVAL_SAMPLE_INDEX && i == 2) ||
+        (opcode == D3D10_1_SB_OPCODE_SAMPLE_POS && i == 2) ||
         (opcode == D3D11_SB_OPCODE_LD_RAW && i == 1) ||
         (opcode == D3D11_SB_OPCODE_LD_STRUCTURED && (i == 1 || i == 2)) ||
         (opcode == D3D11_SB_OPCODE_STORE_RAW && i == 1) ||

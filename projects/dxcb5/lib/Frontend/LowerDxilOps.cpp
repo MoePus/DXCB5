@@ -541,6 +541,34 @@ bool SsaLowerer::LowerCall(CallInst &Call) {
     Emit(D3D10_SB_OPCODE_MOV, Values.lookup(&Call), {Cov});
     return Error.empty();
   }
+  case Op::RenderTargetGetSampleCount: {
+    const Operand Rast{OperandKind::Rasterizer, 0, 0, 1u, 0};
+    Emit(D3D10_1_SB_OPCODE_SAMPLE_INFO, Values.lookup(&Call), {Rast});
+    return Error.empty();
+  }
+  case Op::RenderTargetGetSamplePosition: {
+    const Operand Rast{OperandKind::Rasterizer, 0, 0, 0xfu, kIdentitySwizzle};
+    auto Dest = Values.lookup(&Call);
+    Dest.Mask = 0x3u;
+    Emit(D3D10_1_SB_OPCODE_SAMPLE_POS, Dest,
+         {Rast, SourceInt(Call.getArgOperand(1), /*Signed=*/false, false)});
+    return Error.empty();
+  }
+  case Op::Texture2DMSGetSamplePosition: {
+    Operand Texture{OperandKind::Null};
+    Kind ResourceKind = Kind::Invalid;
+    if (!Handle(Call.getArgOperand(1), Texture, &ResourceKind))
+      return false;
+    if (ResourceKind != Kind::Texture2DMS &&
+        ResourceKind != Kind::Texture2DMSArray)
+      return Fail("SM5 GetSamplePosition requires Texture2DMS or Texture2DMSArray");
+    Texture.Swizzle = kIdentitySwizzle;
+    auto Dest = Values.lookup(&Call);
+    Dest.Mask = 0x3u;
+    Emit(D3D10_1_SB_OPCODE_SAMPLE_POS, Dest,
+         {Texture, SourceInt(Call.getArgOperand(2), /*Signed=*/false, false)});
+    return Error.empty();
+  }
   case Op::EvalSnapped:
   case Op::EvalSampleIndex:
   case Op::EvalCentroid: return LowerEvalAttribute(Call, Number);

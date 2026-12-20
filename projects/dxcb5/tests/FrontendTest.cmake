@@ -80,6 +80,14 @@ verify_dxbc("${vertex}" "${TEST_DIR}/pixel_inline_switch_od.dxbc" "ps_5_0")
 compile_shader("${DXCB5}" ps_5_0 "${TEST_DIR}/pixel_inline_switch_o3.dxbc" "(53484452|53484558)"
   -O3 -D EXPECTED_MAJOR=5 -D TEST_INLINE_SWITCH_PRUNE=1 --vs-dxbc "${vertex}")
 verify_dxbc("${vertex}" "${TEST_DIR}/pixel_inline_switch_o3.dxbc" "ps_5_0")
+compile_shader("${DXCB5}" ps_5_0 "${TEST_DIR}/pixel_sample_info_pos_o3.dxbc" "(53484452|53484558)"
+  -O3 -D EXPECTED_MAJOR=5 -D TEST_SAMPLE_INFO_POS=1 --vs-dxbc "${vertex}")
+verify_dxbc("${vertex}" "${TEST_DIR}/pixel_sample_info_pos_o3.dxbc"
+  "ps_5_0" "sampleinfo_uint" "rasterizer" "samplepos ")
+compile_shader("${DXCB5}" ps_5_0 "${TEST_DIR}/pixel_sample_info_pos_od.dxbc" "(53484452|53484558)"
+  -Od -D EXPECTED_MAJOR=5 -D TEST_SAMPLE_INFO_POS=1 --vs-dxbc "${vertex}")
+verify_dxbc("${vertex}" "${TEST_DIR}/pixel_sample_info_pos_od.dxbc"
+  "ps_5_0" "sampleinfo_uint" "rasterizer" "samplepos ")
 compile_shader("${DXCB5}" ps_5_0 "${TEST_DIR}/pixel_special_float_o3.dxbc" "(53484452|53484558)"
   -O3 -D EXPECTED_MAJOR=5 -D TEST_SPECIAL_FLOAT=1 --vs-dxbc "${vertex}")
 verify_dxbc("${vertex}" "${TEST_DIR}/pixel_special_float_o3.dxbc"

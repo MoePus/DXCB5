@@ -14,7 +14,7 @@ enum class Stage { Vertex, Pixel };
 enum class OperandKind {
   Temp, Input, Output, Immediate, ConstantBuffer, Resource, Sampler, Null,
   ImmediateConstantBuffer, ImmediateVector, IndexableTemp,
-  OutputDepth, Uav, InputCoverage, OutputMask
+  OutputDepth, Uav, InputCoverage, OutputMask, Rasterizer
 };
 
 struct IndexableTempDecl {

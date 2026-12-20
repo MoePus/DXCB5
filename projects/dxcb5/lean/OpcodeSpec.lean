@@ -55,7 +55,7 @@ inductive Sm5Opcode where
   | sample | sampleB | sampleC | sampleCLz | sampleD | sampleL
   | ld | ldMs | ldUavTyped | ldRaw | ldStructured
   | lod | gather4 | gather4C | gather4Po | gather4PoC
-  | resinfo | bufinfo | sampleInfo
+  | resinfo | bufinfo | sampleInfo | samplePos
   | evalCentroid | evalSampleIndex | evalSnapped
   | storeUavTyped | storeRaw | storeStructured
   | atomicAnd | atomicOr | atomicXor | atomicCmpStore | atomicIadd
@@ -86,7 +86,7 @@ def Sm5Opcode.all : List Sm5Opcode :=
     .sample, .sampleB, .sampleC, .sampleCLz, .sampleD, .sampleL,
     .ld, .ldMs, .ldUavTyped, .ldRaw, .ldStructured,
     .lod, .gather4, .gather4C, .gather4Po, .gather4PoC,
-    .resinfo, .bufinfo, .sampleInfo,
+    .resinfo, .bufinfo, .sampleInfo, .samplePos,
     .evalCentroid, .evalSampleIndex, .evalSnapped,
     .storeUavTyped, .storeRaw, .storeStructured,
     .atomicAnd, .atomicOr, .atomicXor, .atomicCmpStore, .atomicIadd,
@@ -195,6 +195,7 @@ def Sm5Opcode.cppName : Sm5Opcode → String
   | .resinfo => "D3D10_SB_OPCODE_RESINFO"
   | .bufinfo => "D3D11_SB_OPCODE_BUFINFO"
   | .sampleInfo => "D3D10_1_SB_OPCODE_SAMPLE_INFO"
+  | .samplePos => "D3D10_1_SB_OPCODE_SAMPLE_POS"
   | .evalCentroid => "D3D11_SB_OPCODE_EVAL_CENTROID"
   | .evalSampleIndex => "D3D11_SB_OPCODE_EVAL_SAMPLE_INDEX"
   | .evalSnapped => "D3D11_SB_OPCODE_EVAL_SNAPPED"
@@ -351,7 +352,7 @@ def slotRuleOp : Sm5Opcode → SourceSlotRule
   | .storeUavTyped => .src0Vec4RestDest
   | .storeRaw => .src0ScalarRestDest
   | .storeStructured => .src01ScalarRestDest
-  | .evalSampleIndex => .src0DestRestScalar
+  | .evalSampleIndex | .samplePos => .src0DestRestScalar
   | .evalSnapped => .src0DestRest2
   | .resinfo | .bufinfo | .sampleInfo | .ldRaw | .ldStructured
   | .discard | .opIf | .opSwitch | .breakc | .continuec | .retc => .scalar
@@ -508,7 +509,7 @@ def evalOp (op : Sm5Opcode) (destMask : BitVec 4) (srcs : Nat → Vec4) : Vec4 :
     | .storeStructured =>
       srcs 0 0 + srcs 1 0 + mixMask (srcs 2) destMask
     -- Interpolation eval
-    | .evalSampleIndex =>
+    | .evalSampleIndex | .samplePos =>
       mixMask (srcs 0) destMask + srcs 1 0
     | .evalSnapped =>
       mixMask (srcs 0) destMask + srcs 1 0 + srcs 1 1 * 3#32

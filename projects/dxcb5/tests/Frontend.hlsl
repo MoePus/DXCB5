@@ -76,6 +76,14 @@ float4 shade(float4 color : COLOR0) : SV_Target0 {
   arr[wi] = color.z;
   return float4(arr[ri], arr[0], arr[7], 1.0);
 }
+#elif TEST_SAMPLE_INFO_POS
+Texture2DMS<float4, 4> msTex : register(t0);
+float4 shade(float4 color : COLOR0) : SV_Target0 {
+  uint cnt = GetRenderTargetSampleCount();
+  float2 rpos = GetRenderTargetSamplePosition((int)color.x);
+  float2 tpos = msTex.GetSamplePosition((int)color.y);
+  return float4((float)cnt, rpos.x + rpos.y, tpos.x, tpos.y);
+}
 #elif TEST_SPECIAL_FLOAT
 float4 shade(float4 color : COLOR0) : SV_Target0 {
   float a = isnan(color.x) ? 1.0 : 0.0;
