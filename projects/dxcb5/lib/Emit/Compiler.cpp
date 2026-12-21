@@ -20,6 +20,78 @@
 #include <exception>
 
 namespace {
+// Some D3D11 drivers reject a single instruction writing both a system-value
+// VS output (`dcl_output_siv`, e.g. SV_RenderTargetArrayIndex /
+// SV_ViewportArrayIndex / SV_ClipDistance / SV_CullDistance) and another
+// signature element packed into the same output register. Legalize after the
+// last MOV peephole so validation, reflection stats, and bytecode agree.
+void SeparateSystemValueOutputWrites(dxcb5::MirProgram &Program) {
+  if (Program.ShaderStage != dxcb5::Stage::Vertex)
+    return;
+  bool HasPackedSiv = false;
+  for (const auto &Out : Program.Outputs) {
+    if (Out.SystemValue != 0 && Out.Mask != 0xFu) {
+      HasPackedSiv = true;
+      break;
+    }
+  }
+  if (!HasPackedSiv)
+    return;
+  auto IsSplittableOutputWrite = [&](const dxcb5::Instruction &Inst) {
+    if (Inst.Operands.empty())
+      return false;
+    const auto &Dst = Inst.Operands[0];
+    if (Dst.Kind != dxcb5::OperandKind::Output ||
+        Dst.RelativeRegister != UINT32_MAX)
+      return false;
+    if (!dxcb5::OutputWriteCrossesSystemValue(Program, Dst.Index, Dst.Mask))
+      return false;
+    return Inst.Opcode == D3D10_SB_OPCODE_MOV ||
+           Inst.Opcode == D3D10_SB_OPCODE_MOVC ||
+           dxcb5::InstructionIsComponentwise(Inst.Opcode);
+  };
+  bool AnySplit = false;
+  for (const auto &Inst : Program.Instructions) {
+    if (IsSplittableOutputWrite(Inst)) {
+      AnySplit = true;
+      break;
+    }
+  }
+  if (!AnySplit)
+    return;
+  std::vector<dxcb5::Instruction> Rebuilt;
+  Rebuilt.reserve(Program.Instructions.size() + 4);
+  for (auto &Inst : Program.Instructions) {
+    if (!IsSplittableOutputWrite(Inst)) {
+      Rebuilt.push_back(std::move(Inst));
+      continue;
+    }
+    const uint32_t Reg = Inst.Operands[0].Index;
+    uint8_t Remaining = Inst.Operands[0].Mask;
+    std::vector<uint8_t> SivMasks;
+    for (const auto &Out : Program.Outputs) {
+      if (Out.SystemValue == 0 || Out.Register != Reg)
+        continue;
+      const uint8_t Overlap = static_cast<uint8_t>(Remaining & Out.Mask);
+      if (Overlap) {
+        SivMasks.push_back(Overlap);
+        Remaining = static_cast<uint8_t>(Remaining & ~Overlap);
+      }
+    }
+    if (Remaining) {
+      auto UserWrite = Inst;
+      UserWrite.Operands[0].Mask = Remaining;
+      Rebuilt.push_back(std::move(UserWrite));
+    }
+    for (uint8_t M : SivMasks) {
+      auto SivWrite = Inst;
+      SivWrite.Operands[0].Mask = M;
+      Rebuilt.push_back(std::move(SivWrite));
+    }
+  }
+  Program.Instructions = std::move(Rebuilt);
+}
+
 void PruneUnusedPixelInputs(dxcb5::MirProgram &Program) {
   if (Program.ShaderStage != dxcb5::Stage::Pixel || Program.Inputs.empty())
     return;
@@ -149,6 +221,7 @@ HRESULT dxcb5::Compile(llvm::Module &Module,
       Diagnostics << "error: " << Error << '\n';
       return E_FAIL;
     }
+    SeparateSystemValueOutputWrites(Program);
     PruneUnusedPixelInputs(Program);
     Oracle.RecordMirStage("05_cfg", Program);
     if (!WriteDxbc(Program, Bytecode, Error)) {

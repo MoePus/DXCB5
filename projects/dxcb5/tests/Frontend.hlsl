@@ -27,6 +27,20 @@ float4 shade(PrefixExtended v, out float4 color : COLOR0) : SV_Position {
   color += v.extra;
   return pos;
 }
+#elif TEST_PACKED_ARRAY_INDEX
+struct PackedOut {
+  float4 pos : SV_Position;
+  uint3 data : TEXCOORD0;
+  uint rtIndex : SV_RenderTargetArrayIndex;
+};
+PackedOut shade(float4 position : POSITION, uint instId : SV_InstanceID) {
+  PackedOut o;
+  o.pos = position;
+  uint eye = instId & 1u;
+  o.data = uint3(eye, eye, eye);
+  o.rtIndex = eye;
+  return o;
+}
 #else
 float4 shade(float4 position : POSITION, out float4 color : COLOR0)
     : SV_Position {

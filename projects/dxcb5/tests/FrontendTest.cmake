@@ -55,6 +55,10 @@ compile_shader("${DXCB5}" vs_5_0 "${vertex}" "(53484452|53484558)"
   -D EXPECTED_MAJOR=5 -D EXPECT_VERTEX=1)
 compile_shader("${DXCB5}" vs_5_0 "${TEST_DIR}/vertex_prefix_cast.dxbc" "(53484452|53484558)"
   -D EXPECTED_MAJOR=5 -D EXPECT_VERTEX=1 -D TEST_STRUCT_PREFIX_CAST=1)
+compile_shader("${DXCB5}" vs_5_0 "${TEST_DIR}/vertex_packed_rtidx_o3.dxbc" "(53484452|53484558)"
+  -O3 -D EXPECTED_MAJOR=5 -D EXPECT_VERTEX=1 -D TEST_PACKED_ARRAY_INDEX=1)
+compile_shader("${DXCB5}" vs_5_0 "${TEST_DIR}/vertex_packed_rtidx_od.dxbc" "(53484452|53484558)"
+  -Od -D EXPECTED_MAJOR=5 -D EXPECT_VERTEX=1 -D TEST_PACKED_ARRAY_INDEX=1)
 compile_shader("${DXCB5}" ps_5_0 "${TEST_DIR}/pixel_standalone.dxbc"
   "(53484452|53484558)" -D EXPECTED_MAJOR=5)
 verify_dxbc("${vertex}" "${TEST_DIR}/pixel_standalone.dxbc" "ps_5_0")

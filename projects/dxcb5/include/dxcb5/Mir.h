@@ -79,5 +79,21 @@ struct MirProgram {
   std::vector<IndexableTempDecl> IndexableTemps;
 };
 
+// Returns true if writing `Mask` of VS output register `Reg` spans both lanes
+// belonging to a system-interpreted output (`dcl_output_siv`, e.g.
+// SV_RenderTargetArrayIndex / SV_ViewportArrayIndex / SV_ClipDistance /
+// SV_CullDistance) and lanes outside that element.
+inline bool OutputWriteCrossesSystemValue(const MirProgram &Program,
+                                          uint32_t Reg, uint8_t Mask) {
+  if (Program.ShaderStage != Stage::Vertex || !Mask)
+    return false;
+  for (const auto &Out : Program.Outputs) {
+    if (Out.SystemValue != 0 && Out.Register == Reg &&
+        (Mask & Out.Mask) != 0 && (Mask & ~Out.Mask) != 0)
+      return true;
+  }
+  return false;
+}
+
 } // namespace dxcb5
 #endif

@@ -608,6 +608,14 @@ bool ValidateMirProgram(const MirProgram &program, std::string &error) {
         inst.Operands.size() !=
             GetNumInstructionOperands(static_cast<D3D10_SB_OPCODE_TYPE>(inst.Opcode)))
       return error = "invalid SM5 MIR instruction opcode or operand count", false;
+    if (program.ShaderStage == Stage::Vertex && !inst.Operands.empty() &&
+        InstructionDestinationCount(inst.Opcode) > 0 &&
+        inst.Operands[0].Kind == OperandKind::Output &&
+        OutputWriteCrossesSystemValue(program, inst.Operands[0].Index,
+                                      inst.Operands[0].Mask))
+      return error = "VS output write cannot span both a system value and "
+                     "another signature element",
+             false;
     switch (inst.Opcode) {
     case D3D10_SB_OPCODE_IF:
     case D3D10_SB_OPCODE_LOOP:

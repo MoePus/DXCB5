@@ -99,7 +99,7 @@ bool SameMergeableOutSrc(const Operand &A, const Operand &B) {
          SameOperandBase(A, B);
 }
 
-bool MergeBlockOutputMoves(SsaBlock &Block) {
+bool MergeBlockOutputMoves(const MirProgram &Mir, SsaBlock &Block) {
   bool Changed = false;
   for (uint32_t I = 0; I < Block.Insts.size(); ++I) {
     auto &A = Block.Insts[I];
@@ -119,7 +119,10 @@ bool MergeBlockOutputMoves(SsaBlock &Block) {
       if (C.Opcode != D3D10_SB_OPCODE_MOV || C.Saturate != A.Saturate ||
           C.Dest.Kind != OperandKind::Output || C.Dest.Index != A.Dest.Index ||
           C.Dest.RelativeRegister != UINT32_MAX || C.Sources.size() != 1 ||
-          !SameMergeableOutSrc(A.Sources[0], C.Sources[0]))
+          !SameMergeableOutSrc(A.Sources[0], C.Sources[0]) ||
+          OutputWriteCrossesSystemValue(
+              Mir, A.Dest.Index,
+              static_cast<uint8_t>(A.Dest.Mask | C.Dest.Mask)))
         continue;
       if (C.Sources[0].Kind != OperandKind::Immediate) {
         for (unsigned L = 0; L < kRegisterLanes; ++L)
@@ -142,7 +145,7 @@ bool dxcb5::RunOptFoldOutputs(SsaProgram &Ssa) {
   llvm::TimeTraceScope Scope("DXCB5 Opt Fold Outputs", llvm::StringRef());
   bool Changed = false;
   for (auto &Block : Ssa.Blocks)
-    Changed |= MergeBlockOutputMoves(Block);
+    Changed |= MergeBlockOutputMoves(Ssa.Mir, Block);
   std::vector<SsaDefSite> Defs;
   Ssa.BuildDefTable(Defs);
   UseStats Stats;

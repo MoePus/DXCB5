@@ -200,7 +200,8 @@ void RetargetCombineProducers(SsaProgram &Ssa,
   }
 }
 
-void MergeAdjacentOutputMoves(std::vector<Instruction> &Code) {
+void MergeAdjacentOutputMoves(const MirProgram &Mir,
+                              std::vector<Instruction> &Code) {
   size_t Write = 0;
   for (size_t Read = 0; Read < Code.size(); ++Read) {
     auto &Inst = Code[Read];
@@ -209,8 +210,14 @@ void MergeAdjacentOutputMoves(std::vector<Instruction> &Code) {
         Inst.Saturate == Code[Write - 1].Saturate &&
         Inst.Operands[0].Kind == OperandKind::Output &&
         Code[Write - 1].Operands[0].Kind == OperandKind::Output &&
+        Inst.Operands[0].RelativeRegister == UINT32_MAX &&
+        Code[Write - 1].Operands[0].RelativeRegister == UINT32_MAX &&
         Inst.Operands[0].Index == Code[Write - 1].Operands[0].Index &&
         !(Inst.Operands[0].Mask & Code[Write - 1].Operands[0].Mask) &&
+        !OutputWriteCrossesSystemValue(
+            Mir, Inst.Operands[0].Index,
+            static_cast<uint8_t>(Inst.Operands[0].Mask |
+                                 Code[Write - 1].Operands[0].Mask)) &&
         SameOperandBase(Code[Write - 1].Operands[1], Inst.Operands[1])) {
       auto &PrevDst = Code[Write - 1].Operands[0];
       auto &PrevSrc = Code[Write - 1].Operands[1];
@@ -324,7 +331,7 @@ void dxcb5::LowerOutOfSsa(SsaProgram &Ssa, std::vector<FlowBlock> &Blocks) {
       else
         FB.Instructions.push_back(ToMirInst(Inst));
     }
-    MergeAdjacentOutputMoves(FB.Instructions);
+    MergeAdjacentOutputMoves(Ssa.Mir, FB.Instructions);
   }
 
   for (size_t B = 0; B < Ssa.Blocks.size(); ++B) {
