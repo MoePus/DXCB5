@@ -13,12 +13,12 @@ Comparison against Unity 2022.3.22f1's bundled FXC (`D3DCompiler_47.dll`) on ful
 
 | Shader (Full Feature) | Metric | Unity FXC | DXCB5 | Diff |
 | :--- | :--- | ---: | ---: | ---: |
-| **lilToon 2.4.1** | Compile Time (VS + PS) | 1,161 ms | **369 ms** | **3.1× faster** |
-| | Instructions (VS + PS) | 3,259 (1,442 + 1,817) | 3,291 (1,449 + 1,842) | +1.0% (24/25 vs 28/28 temps) |
-| | GPU Frame Time (RTX 4080, 1024²) | 0.174 ms | **0.172 ms** | **-1.0%** |
-| **Poiyomi Pro 8.0** | Compile Time (VS + PS) | 727 ms | **295 ms** | **2.5× faster** |
+| **lilToon 2.4.1** | Compile Time (VS + PS) | 1,218 ms | **361 ms** | **3.4× faster** |
+| | Instructions (VS + PS) | 3,259 (1,442 + 1,817) | 3,292 (1,449 + 1,843) | +1.0% (24/25 vs 28/28 temps) |
+| | GPU Frame Time (RTX 4080, 1024²) | 0.188 ms | **0.182 ms** | **-3.2%** |
+| **Poiyomi Pro 8.0** | Compile Time (VS + PS) | 741 ms | **345 ms** | **2.1× faster** |
 | | Instructions (VS + PS) | 2,478 (51 + 2,427) | **2,225** (52 + 2,173) | **-10.2%** (4/19 vs 4/19 temps) |
-| | GPU Frame Time (RTX 4080, 1024²) | 0.268 ms | **0.227 ms** | **-15.1%** |
+| | GPU Frame Time (RTX 4080, 1024²) | 0.267 ms | **0.227 ms** | **-15.2%** |
 
 *Measured with interleaved dual-order D3D11 hardware timestamp queries (160 samples per shader, 0 disjoint frames); both shaders produce 0.0 maximum pixel delta vs FXC across 1,048,576 pixels.*
 
