@@ -589,9 +589,15 @@ bool ValidateMirProgram(const MirProgram &program, std::string &error) {
     if (cb.Slot >= D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT ||
         !cb.Size || cb.Size > D3D11_REQ_CONSTANT_BUFFER_ELEMENT_COUNT * 16)
       return error = "SM5 constant buffer slot or size exceeds limit", false;
-  for (const auto &r : program.Resources)
+  for (const auto &r : program.Resources) {
     if (!ValidateResource(r, error))
       return false;
+    if ((r.UavFlags & D3D11_SB_RASTERIZER_ORDERED_ACCESS) &&
+        program.ShaderStage != Stage::Pixel)
+      return error =
+                 "rasterizer ordered views are only supported in pixel shaders",
+             false;
+  }
   struct CfFrame {
     uint32_t OpenOp;
     bool SeenElse;

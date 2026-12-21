@@ -429,8 +429,13 @@ bool ImportUAVs(DxilModule &Module, MirProgram &Program, Interface &Layout,
       Binding.UavFlags |= D3D11_SB_GLOBALLY_COHERENT_ACCESS;
     if (Uav->HasCounter())
       Binding.UavFlags |= D3D11_SB_UAV_HAS_ORDER_PRESERVING_COUNTER;
-    if (Uav->IsROV())
+    if (Uav->IsROV()) {
+      if (Program.ShaderStage != Stage::Pixel) {
+        Error = "rasterizer ordered views are only supported in pixel shaders";
+        return false;
+      }
       Binding.UavFlags |= D3D11_SB_RASTERIZER_ORDERED_ACCESS;
+    }
     if (ResKind == DXIL::ResourceKind::StructuredBuffer) {
       Binding.Type = Uav->HasCounter() ? D3D_SIT_UAV_RWSTRUCTURED_WITH_COUNTER
                                        : D3D_SIT_UAV_RWSTRUCTURED;

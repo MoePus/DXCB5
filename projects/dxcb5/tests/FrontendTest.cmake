@@ -96,6 +96,18 @@ compile_shader("${DXCB5}" ps_5_0 "${TEST_DIR}/pixel_special_float_od.dxbc" "(534
   -Od -D EXPECTED_MAJOR=5 -D TEST_SPECIAL_FLOAT=1 --vs-dxbc "${vertex}")
 verify_dxbc("${vertex}" "${TEST_DIR}/pixel_special_float_od.dxbc"
   "ps_5_0" "ne " "eq " "and " "ine " "iadd " "ult ")
+compile_shader("${DXCB5}" ps_5_0 "${TEST_DIR}/pixel_rov_o3.dxbc" "(53484452|53484558)"
+  -O3 -D EXPECTED_MAJOR=5 -D TEST_ROV=1 --vs-dxbc "${vertex}")
+verify_dxbc("${vertex}" "${TEST_DIR}/pixel_rov_o3.dxbc"
+  "ps_5_0" "dcl_globalFlags forceEarlyDepthStencil"
+  "dcl_uav_typed_buffer_rov" "dcl_uav_typed_texture2d_rov"
+  "dcl_uav_structured_rov" "dcl_uav_raw_rov" "Raster Ordered UAVs")
+compile_shader("${DXCB5}" ps_5_0 "${TEST_DIR}/pixel_rov_od.dxbc" "(53484452|53484558)"
+  -Od -D EXPECTED_MAJOR=5 -D TEST_ROV=1 --vs-dxbc "${vertex}")
+verify_dxbc("${vertex}" "${TEST_DIR}/pixel_rov_od.dxbc"
+  "ps_5_0" "dcl_globalFlags forceEarlyDepthStencil"
+  "dcl_uav_typed_buffer_rov" "dcl_uav_typed_texture2d_rov"
+  "dcl_uav_structured_rov" "dcl_uav_raw_rov" "Raster Ordered UAVs")
 expect_dxcb5_error("incompatible vertex output for pixel input COLOR0"
   -T ps_5_0 -E shade -Fo "${unused}" -D EXPECTED_MAJOR=5
   -D INCOMPATIBLE_COLOR=1 --vs-dxbc "${vertex}")

@@ -900,6 +900,7 @@ bool TestCgBatchPluginLive(const std::wstring &pluginPath,
                            const std::wstring &testDir) {
   const std::wstring sessionDir = testDir + L"\\session";
   EnsureDirTreeW(sessionDir);
+  DeleteFileW((sessionDir + L"\\hook_state.txt").c_str());
   SetEnvironmentVariableW(L"DXCB5_DXCOMPILER_PATH", dxcPath.c_str());
   SetEnvironmentVariableW(L"DXCB5_HOOK_SESSION_DIR", sessionDir.c_str());
   SetEnvironmentVariableW(L"DXCB5_HOOK_ENABLED", L"1");

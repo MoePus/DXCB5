@@ -487,7 +487,9 @@ void VerifyDxbc(ID3DBlob &vs, ID3DBlob &ps, int argc, wchar_t **argv) {
   (void)Reflect(ps);
   ComPtr<ID3D11Device> device;
   ComPtr<ID3D11DeviceContext> context;
-  Check(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+  const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1,
+                                      D3D_FEATURE_LEVEL_11_0};
+  Check(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, levels, 2,
                           D3D11_SDK_VERSION, device.GetAddressOf(), nullptr,
                           context.GetAddressOf()), "D3D11CreateDevice (verify)");
   BindShaders(*device.Get(), *context.Get(), vs, ps);

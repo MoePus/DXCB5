@@ -98,6 +98,25 @@ float4 shade(float4 color : COLOR0) : SV_Target0 {
     d += 2.0;
   return float4(a, b, c, d);
 }
+#elif TEST_ROV
+RasterizerOrderedBuffer<uint> gRovTypedBuf : register(u1);
+RasterizerOrderedTexture2D<float4> gRovTex : register(u2);
+RasterizerOrderedStructuredBuffer<uint4> gRovStruct : register(u3);
+RasterizerOrderedByteAddressBuffer gRovRaw : register(u4);
+[earlydepthstencil]
+float4 shade(float4 color : COLOR0) : SV_Target0 {
+  uint idx = (uint)color.x;
+  uint b = gRovTypedBuf[idx];
+  gRovTypedBuf[idx] = b + 1u;
+  uint2 coord = uint2(idx, (uint)color.y);
+  float4 prev = gRovTex[coord];
+  gRovTex[coord] = prev + color;
+  uint4 s = gRovStruct[idx];
+  gRovStruct[idx] = s + uint4(1u, 2u, 3u, 4u);
+  uint r = gRovRaw.Load(idx * 4u);
+  gRovRaw.Store(idx * 4u, r + b);
+  return prev + float4((float)b, (float)s.x, (float)r, 1.0);
+}
 #elif TEST_DOUBLE
 float4 shade(float4 color : COLOR0) : SV_Target0 {
   double d = 2.0 + (double)color.x;
