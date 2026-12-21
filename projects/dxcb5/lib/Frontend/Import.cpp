@@ -429,6 +429,8 @@ bool ImportUAVs(DxilModule &Module, MirProgram &Program, Interface &Layout,
       Binding.UavFlags |= D3D11_SB_GLOBALLY_COHERENT_ACCESS;
     if (Uav->HasCounter())
       Binding.UavFlags |= D3D11_SB_UAV_HAS_ORDER_PRESERVING_COUNTER;
+    if (Uav->IsROV())
+      Binding.UavFlags |= D3D11_SB_RASTERIZER_ORDERED_ACCESS;
     if (ResKind == DXIL::ResourceKind::StructuredBuffer) {
       Binding.Type = Uav->HasCounter() ? D3D_SIT_UAV_RWSTRUCTURED_WITH_COUNTER
                                        : D3D_SIT_UAV_RWSTRUCTURED;
@@ -527,6 +529,8 @@ bool dxcb5::ImportInterface(DxilModule &Module, ArrayRef<SignatureElement> Verte
   }
   const bool Pixel = SM->IsPS();
   Program.ShaderStage = Pixel ? Stage::Pixel : Stage::Vertex;
+  if (Module.m_ShaderFlags.GetForceEarlyDepthStencil())
+    Program.GlobalFlags |= D3D11_SB_GLOBAL_FLAG_FORCE_EARLY_DEPTH_STENCIL;
   const auto InputRegisters = Pixel ? D3D11_PS_INPUT_REGISTER_COUNT
                                     : D3D11_VS_INPUT_REGISTER_COUNT;
   const auto OutputRegisters = Pixel ? D3D11_PS_OUTPUT_REGISTER_COUNT

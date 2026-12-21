@@ -392,13 +392,19 @@ int dxcb5_specialize_stage(const void *stage_dxil_data, size_t stage_dxil_size,
 }
 
 int dxcb5_set_disabled_passes(const char *passes) {
-  return dxcb5::SetDisabledOptimizationPasses(passes) ? DXCB5_OK
-                                                      : DXCB5_ERR_INVALID_PASS;
+  return RunGuarded(nullptr, [&]() {
+    return dxcb5::SetDisabledOptimizationPasses(passes) ? DXCB5_OK
+                                                        : DXCB5_ERR_INVALID_PASS;
+  });
 }
 
 void dxcb5_configure_oracle(const char *dump_stages_dir,
                             const char *dump_metrics_path, int list_passes) {
-  dxcb5::ConfigureOracle(dump_stages_dir, dump_metrics_path, list_passes != 0);
+  (void)RunGuarded(nullptr, [&]() {
+    dxcb5::ConfigureOracle(dump_stages_dir, dump_metrics_path,
+                           list_passes != 0);
+    return DXCB5_OK;
+  });
 }
 
 } // extern "C"

@@ -27,7 +27,7 @@ struct SpecConstValue {
 };
 
 struct SpecTextureValue {
-  std::array<float, 4> Color{0.0f, 0.0f, 0.0f, 1.0f};
+  std::array<double, 4> Color{0.0, 0.0, 0.0, 1.0};
   bool HasDims = false;
   bool AddressBorder = false;
   uint8_t DimCount = 0;

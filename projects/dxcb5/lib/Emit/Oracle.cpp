@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 
 namespace dxcb5 {
@@ -21,6 +22,11 @@ struct OracleConfig {
   std::string DumpMetricsPath;
   bool ListPasses = false;
 };
+
+std::mutex &ConfigMutex() {
+  static std::mutex M;
+  return M;
+}
 
 OracleConfig &ConfigStorage() {
   static OracleConfig Cfg;
@@ -158,6 +164,7 @@ std::string EscapeJson(const std::string &S) {
 
 void ConfigureOracle(const char *DumpStagesDir, const char *DumpMetricsPath,
                      bool ListPasses) {
+  std::lock_guard<std::mutex> Lock(ConfigMutex());
   auto &Cfg = ConfigStorage();
   Cfg.DumpStagesDir = DumpStagesDir ? DumpStagesDir : "";
   Cfg.DumpMetricsPath = DumpMetricsPath ? DumpMetricsPath : "";
@@ -186,7 +193,11 @@ uint64_t ComputeDynamicCost(const SsaProgram &Ssa) {
 }
 
 OracleSession::OracleSession() : Prev(gCurrentSession) {
-  const auto &Cfg = ConfigStorage();
+  OracleConfig Cfg;
+  {
+    std::lock_guard<std::mutex> Lock(ConfigMutex());
+    Cfg = ConfigStorage();
+  }
   DumpStages = !Cfg.DumpStagesDir.empty();
   DumpMetrics = !Cfg.DumpMetricsPath.empty();
   ListPasses = Cfg.ListPasses;

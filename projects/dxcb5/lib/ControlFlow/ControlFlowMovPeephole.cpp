@@ -327,8 +327,13 @@ bool HasDominatingCoveredMov(const std::vector<Instruction> &Insts,
         Op == D3D10_SB_OPCODE_CASE || Op == D3D10_SB_OPCODE_DEFAULT ||
         IsExitOrDiscardOp(Op))
       return false;
-    if (SameMovCoveredByPrev(Prev, Inner))
+    if (SameMovCoveredByPrev(Prev, Inner)) {
+      if (Src.Kind == OperandKind::Temp &&
+          Prev.Operands[0].Index == Src.Index &&
+          (Prev.Operands[0].Mask & SrcRead) != 0)
+        return false;
       return true;
+    }
     if (WritesOverlapDstOrSrc(Prev, Dst, Src, SrcRead))
       return false;
     --P;

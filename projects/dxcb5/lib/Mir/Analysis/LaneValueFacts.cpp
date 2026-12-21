@@ -366,11 +366,43 @@ bool IsKnownNonNegativeFloat(const SsaProgram &Ssa,
     }
     return true;
   }
-  if (P.Opcode == D3D10_SB_OPCODE_MAX && P.Sources.size() == 2)
+  if (P.Opcode == D3D10_SB_OPCODE_MAX && P.Sources.size() == 2) {
+    auto IsNonNaNNonNeg = [&](const Operand &Src) {
+      if (Src.RelativeRegister != UINT32_MAX || Src.Modifier != 0)
+        return false;
+      if (Src.Kind == OperandKind::Immediate)
+        return BitsNonNeg(Src.Index);
+      if (Src.Kind == OperandKind::ImmediateVector &&
+          Src.Index < Ssa.Mir.LiteralVectors.size()) {
+        const auto &Arr = Ssa.Mir.LiteralVectors[Src.Index];
+        for (unsigned L = 0; L < kRegisterLanes; ++L)
+          if ((InnerMask & (1u << L)) &&
+              !BitsNonNeg(Arr[GetSwizzleLane(Src.Swizzle, L)]))
+            return false;
+        return true;
+      }
+      if (Src.Kind == OperandKind::Temp && Src.Index < Defs.size()) {
+        const auto &SD = Defs[Src.Index];
+        if (SD.Valid() && !SD.IsPhi && !SD.IsAux) {
+          const auto &SP = Ssa.Blocks[SD.Block].Insts[SD.Index];
+          if (!SP.Dead && SP.Saturate) {
+            for (unsigned L = 0; L < kRegisterLanes; ++L)
+              if ((InnerMask & (1u << L)) &&
+                  !(SP.Dest.Mask & (1u << GetSwizzleLane(Src.Swizzle, L))))
+                return false;
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+    if (IsNonNaNNonNeg(P.Sources[0]) || IsNonNaNNonNeg(P.Sources[1]))
+      return true;
     return IsKnownNonNegativeFloat(Ssa, Defs, P.Sources[0], InnerMask,
-                                   AllowNegZero, Depth + 1) ||
+                                   AllowNegZero, Depth + 1) &&
            IsKnownNonNegativeFloat(Ssa, Defs, P.Sources[1], InnerMask,
                                    AllowNegZero, Depth + 1);
+  }
   if ((P.Opcode == D3D10_SB_OPCODE_MIN || P.Opcode == D3D10_SB_OPCODE_ADD ||
        P.Opcode == D3D10_SB_OPCODE_MUL) &&
       P.Sources.size() == 2) {

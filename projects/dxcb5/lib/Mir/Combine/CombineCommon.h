@@ -164,7 +164,8 @@ inline bool IsKnownNonNaNFloat(const AlgContext &Ctx, const Operand &Op,
       Op.Index < Ctx.Ssa.Mir.LiteralVectors.size()) {
     const auto &Bits = Ctx.Ssa.Mir.LiteralVectors[Op.Index];
     for (unsigned L = 0; L < kRegisterLanes; ++L)
-      if ((Mask & (1u << L)) && std::isnan(BitsToFloat(Bits[L])))
+      if ((Mask & (1u << L)) &&
+          std::isnan(BitsToFloat(Bits[GetSwizzleLane(Op.Swizzle, L)])))
         return false;
     return true;
   }
@@ -197,7 +198,8 @@ inline bool IsKnownFiniteNonNegFloat(const AlgContext &Ctx, const Operand &Op,
     for (unsigned L = 0; L < kRegisterLanes; ++L) {
       if (!(Mask & (1u << L)))
         continue;
-      const float F = BitsToFloat(ApplyFloatModToBits(Bits[L], Op.Modifier));
+      const float F = BitsToFloat(
+          ApplyFloatModToBits(Bits[GetSwizzleLane(Op.Swizzle, L)], Op.Modifier));
       if (!std::isfinite(F) || std::signbit(F))
         return false;
     }

@@ -189,9 +189,10 @@ bool dxcb5::RunOptColdSink(SsaProgram &Ssa, const SsaDomTree &Dom,
     const uint32_t RL = ArrReadLca[A];
     if (ArrBad[A] || SB >= N || RL >= N || SB == RL || !Dom.Dominates(SB, RL))
       continue;
-    if (!SameOrOuterLoops(*CachedLoops, SB, RL))
+    if (LoopDepth[RL] != LoopDepth[SB] ||
+        !SameOrOuterLoops(*CachedLoops, SB, RL))
       continue;
-    if (LoopDepth[RL] == LoopDepth[SB] && !CanBypassTarget(Ssa, Dom, SB, RL))
+    if (!CanBypassTarget(Ssa, Dom, SB, RL))
       continue;
     PlacementMove ArrMove;
     ArrMove.Owner = PlacementOwner::ColdSink;

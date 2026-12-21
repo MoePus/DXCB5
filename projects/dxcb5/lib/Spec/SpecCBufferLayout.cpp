@@ -151,7 +151,7 @@ bool ComputeDynamicRange(const Value *V,
 
 bool MatchLoopLatchBound(const BasicBlock *Latch, const BasicBlock *Header,
                          const Value *Iv, const Value *NextIv,
-                         uint64_t &OutMax) {
+                         uint64_t InitMax, uint64_t StepVal, uint64_t &OutMax) {
   const auto *BI = dyn_cast<BranchInst>(Latch->getTerminator());
   if (!BI || !BI->isConditional())
     return false;
@@ -161,11 +161,14 @@ bool MatchLoopLatchBound(const BasicBlock *Latch, const BasicBlock *Header,
   const Value *L = IC->getOperand(0), *R = IC->getOperand(1);
   const Value *Bound = nullptr;
   bool VarOnLeft = true;
+  bool CmpOnIv = false;
   if (L == Iv || L == NextIv) {
     Bound = R;
+    CmpOnIv = (L == Iv);
   } else if (R == Iv || R == NextIv) {
     Bound = L;
     VarOnLeft = false;
+    CmpOnIv = (R == Iv);
   } else {
     return false;
   }
@@ -174,21 +177,46 @@ bool MatchLoopLatchBound(const BasicBlock *Latch, const BasicBlock *Header,
   if (ContOnTrue == ContOnFalse)
     return false;
   const auto Pred = IC->getPredicate();
-  const bool UpperBounded =
+  const bool IsEqNe =
       (Pred == ICmpInst::ICMP_EQ && ContOnFalse) ||
-      (Pred == ICmpInst::ICMP_NE && ContOnTrue) ||
+      (Pred == ICmpInst::ICMP_NE && ContOnTrue);
+  const bool IsStrictLt =
       (VarOnLeft && ContOnTrue &&
-       (Pred == ICmpInst::ICMP_ULT || Pred == ICmpInst::ICMP_SLT ||
-        Pred == ICmpInst::ICMP_ULE || Pred == ICmpInst::ICMP_SLE)) ||
+       (Pred == ICmpInst::ICMP_ULT || Pred == ICmpInst::ICMP_SLT)) ||
       (!VarOnLeft && ContOnTrue &&
-       (Pred == ICmpInst::ICMP_UGT || Pred == ICmpInst::ICMP_SGT ||
-        Pred == ICmpInst::ICMP_UGE || Pred == ICmpInst::ICMP_SGE));
-  if (!UpperBounded)
+       (Pred == ICmpInst::ICMP_UGT || Pred == ICmpInst::ICMP_SGT));
+  const bool IsLe =
+      (VarOnLeft && ContOnTrue &&
+       (Pred == ICmpInst::ICMP_ULE || Pred == ICmpInst::ICMP_SLE)) ||
+      (!VarOnLeft && ContOnTrue &&
+       (Pred == ICmpInst::ICMP_UGE || Pred == ICmpInst::ICMP_SGE));
+  if (!IsEqNe && !IsStrictLt && !IsLe)
     return false;
   const uint64_t BMax = ComputeSmallUpperBound(Bound);
   if (BMax > 65536ULL)
     return false;
-  OutMax = BMax;
+  if (IsEqNe) {
+    // Only unit-step loops starting at or below BMax are guaranteed to hit
+    // BMax instead of stepping past it and wrapping.
+    if (StepVal != 1 || InitMax > BMax)
+      return false;
+    OutMax = BMax;
+    return true;
+  }
+  // If the latch compares pre-increment Iv rather than NextIv, the value
+  // entering the header on the back-edge can exceed the tested value by StepVal.
+  uint64_t MaxBackEdge = BMax;
+  if (CmpOnIv) {
+    if (StepVal > 65536ULL)
+      return false;
+    MaxBackEdge = IsStrictLt ? (BMax > 0 ? BMax - 1 + StepVal : StepVal)
+                             : (BMax + StepVal);
+  } else if (IsStrictLt && BMax > 0) {
+    MaxBackEdge = BMax - 1;
+  }
+  if (MaxBackEdge > 65536ULL)
+    return false;
+  OutMax = MaxBackEdge;
   return true;
 }
 
@@ -218,7 +246,9 @@ bool ComputeMonotonicPhiRange(const PHINode *PN,
     OutMax = Add->hasNoSignedWrap() ? kI32Max : kU32Max;
     const BasicBlock *Latch = PN->getIncomingBlock(1 - Arm);
     uint64_t LatchMax = kU32Max;
-    if (MatchLoopLatchBound(Latch, PN->getParent(), PN, Add, LatchMax))
+    const uint64_t StepVal = static_cast<uint64_t>(Step->getSExtValue());
+    if (MatchLoopLatchBound(Latch, PN->getParent(), PN, Add, InitMax, StepVal,
+                            LatchMax))
       OutMax = std::max(InitMax, LatchMax);
     return true;
   }
@@ -506,6 +536,8 @@ bool dxcb5::spec::ResolveDynamicCBufferField(const Value *RowVal,
     const unsigned EndRow = (F.GetCBufferOffset() + Sz - 1) / 16;
     if (BaseConst < StartRow || BaseConst > EndRow)
       continue;
+    if (MaxRow > EndRow)
+      return false;
     const unsigned StrideRows = ComputeFieldElemStrideRows(ElemTy, F, Types);
     if (StrideRows == 0 || (BaseConst - StartRow) >= StrideRows)
       return false;

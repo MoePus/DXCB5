@@ -25,6 +25,17 @@ struct MultiUseBuckets {
   std::vector<uint8_t> BadDynCb;
   uint32_t SingleDestSinCos = 0;
   uint32_t SingleDestUdiv = 0;
+
+  void Clear() {
+    MulAddUsers.clear();
+    SqrtDivUsers.clear();
+    DynCbUsers.clear();
+    BadMulAdd.clear();
+    BadSqrtDiv.clear();
+    BadDynCb.clear();
+    SingleDestSinCos = 0;
+    SingleDestUdiv = 0;
+  }
 };
 
 bool IsCandidateMul(const AlgContext &Ctx, uint32_t Id) {
@@ -225,13 +236,22 @@ bool FoldMultiUseDynCbMovs(AlgContext &Ctx, const MultiUseBuckets &Buckets) {
       continue;
     bool AllOk = true;
     for (size_t U = 0; U < Users.size() && AllOk; ++U) {
-      if (Users[U].Block != Def.Block)
+      const auto &BlkInsts = Ctx.Ssa.Blocks[Users[U].Block].Insts;
+      if (Users[U].Block != Def.Block || Users[U].InstIdx >= BlkInsts.size()) {
         AllOk = false;
+        break;
+      }
+      const auto &UseInst = BlkInsts[Users[U].InstIdx];
+      if (UseInst.Dead || Users[U].SrcIdx >= UseInst.Sources.size() ||
+          UseInst.Sources[Users[U].SrcIdx].Kind != OperandKind::Temp ||
+          UseInst.Sources[Users[U].SrcIdx].Index != Id) {
+        AllOk = false;
+        break;
+      }
       for (size_t V = 0; V < U; ++V)
         if (Users[U].InstIdx == Users[V].InstIdx)
           AllOk = false;
-      if (InstHasRelativeOperand(
-              Ctx.Ssa.Blocks[Users[U].Block].Insts[Users[U].InstIdx]))
+      if (InstHasRelativeOperand(UseInst))
         AllOk = false;
     }
     if (!AllOk)
@@ -471,9 +491,15 @@ bool dxcb5::alg::RunGlobalAlgebraicFolds(AlgContext &Ctx) {
   MultiUseBuckets Buckets;
   CollectMultiUseBuckets(Ctx, Buckets);
   bool Changed = false;
-  Changed |= FoldMultiUseMulIntoMads(Ctx, Buckets);
-  Changed |= FoldMultiUseSqrtIntoRsq(Ctx, Buckets);
-  Changed |= FoldSharedDivisorToRcp(Ctx);
+  const bool RewroteMulOrSqrt =
+      FoldMultiUseMulIntoMads(Ctx, Buckets) |
+      FoldMultiUseSqrtIntoRsq(Ctx, Buckets);
+  const bool RewroteRcp = FoldSharedDivisorToRcp(Ctx);
+  Changed |= RewroteMulOrSqrt || RewroteRcp;
+  if (RewroteMulOrSqrt || RewroteRcp) {
+    Buckets.Clear();
+    CollectMultiUseBuckets(Ctx, Buckets);
+  }
   Changed |= FoldMultiUseDynCbMovs(Ctx, Buckets);
   if (Buckets.SingleDestSinCos >= 2 || Buckets.SingleDestUdiv >= 2)
     Changed |= MergeDominatingDualDestOps(Ctx.Ssa);

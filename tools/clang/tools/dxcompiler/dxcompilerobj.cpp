@@ -1888,7 +1888,7 @@ public:
     if (Opts.WarningAsError)
       compiler.getDiagnostics().setWarningsAsErrors(true);
 
-    if (Opts.IEEEStrict)
+    if (Opts.IEEEStrict || (Opts.Dxcb5 && Opts.Dxcb5NanSafe))
       compiler.getCodeGenOpts().UnsafeFPMath = true;
 
     if (Opts.FloatDenormalMode.empty()) {

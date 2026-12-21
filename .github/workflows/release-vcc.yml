@@ -77,7 +77,7 @@ jobs:
               if rels:
                   latest = rels[0]
                   body = latest.get("body") or ""
-                  cm = re.search(r"Commit:\s*([0-9a-fA-F]{40})", body)
+                  cm = re.search(r"(?:\*\*Commit\*\*|Commit):\s*([0-9a-fA-F]{40})", body)
                   if cm:
                       last_sha = cm.group(1).lower()
                   else:
@@ -93,7 +93,10 @@ jobs:
                   if rm:
                       max_patch = max(max_patch, int(rm.group(1)))
           except Exception as exc:
-              print(f"[info] Could not list existing releases: {exc}")
+              custom = (os.environ.get("INPUT_VERSION") or "").strip()
+              if ev == "schedule" or not custom:
+                  raise SystemExit(f"[error] Could not list existing releases: {exc}")
+              print(f"[warn] Could not list existing releases (continuing with explicit version {custom}): {exc}")
 
           if ev == "schedule" and last_sha == head_sha.lower():
               print("No new commits since last release; skipping build.")
@@ -211,7 +214,7 @@ jobs:
 
           - **VCC Repository**: https://moepus.github.io/vpm/ (`https://moepus.github.io/vpm/index.json`)
           - **Commit**: $sha
-          - **SHA256**: `$shaLine`
+          - **SHA256**: ``$shaLine``
           "@
           $notesPath = "dist/RELEASE_NOTES.md"
           [System.IO.File]::WriteAllText($notesPath, $notes, (New-Object System.Text.UTF8Encoding($false)))

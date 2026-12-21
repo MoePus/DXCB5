@@ -66,6 +66,7 @@ struct SignatureElement {
 
 struct MirProgram {
   Stage ShaderStage = Stage::Vertex;
+  uint32_t GlobalFlags = 0;
   uint32_t TempCount = 0;
   std::vector<SignatureElement> Inputs;
   std::vector<SignatureElement> Outputs;

@@ -29,47 +29,45 @@ struct SrvTarget {
   CompType ElementCompType;
 };
 
-Constant *MakeResRetScalar(Type *Ty, float Val, CompType CType) {
+Constant *MakeResRetScalar(Type *Ty, double Val, CompType CType) {
   if (Ty->isFloatTy())
-    return ConstantFP::get(Ty, Val);
+    return ConstantFP::get(Ty, static_cast<float>(Val));
   if (Ty->isHalfTy()) {
-    APFloat F(Val);
+    APFloat F(static_cast<float>(Val));
     bool Loses = false;
     F.convert(APFloat::IEEEhalf, APFloat::rmNearestTiesToEven, &Loses);
     return ConstantFP::get(Ty->getContext(), F);
   }
   if (Ty->isIntegerTy(32)) {
-    const double D = static_cast<double>(Val);
-    if (!std::isfinite(D))
+    if (!std::isfinite(Val))
       return nullptr;
     if (CType.IsSIntTy()) {
-      if (D < -2147483648.0 || D > 2147483647.0)
+      if (Val < -2147483648.0 || Val > 2147483647.0)
         return nullptr;
-      return ConstantInt::get(Ty, static_cast<uint32_t>(static_cast<int32_t>(D)));
+      return ConstantInt::get(Ty, static_cast<uint32_t>(static_cast<int32_t>(Val)));
     }
-    if (D > 4294967295.0)
+    if (Val > 4294967295.0)
       return nullptr;
-    return ConstantInt::get(Ty, D < 0.0 ? 0u : static_cast<uint32_t>(D));
+    return ConstantInt::get(Ty, Val < 0.0 ? 0u : static_cast<uint32_t>(Val));
   }
   if (Ty->isIntegerTy(16)) {
-    const double D = static_cast<double>(Val);
-    if (!std::isfinite(D))
+    if (!std::isfinite(Val))
       return nullptr;
     if (CType.IsSIntTy()) {
-      if (D < -32768.0 || D > 32767.0)
+      if (Val < -32768.0 || Val > 32767.0)
         return nullptr;
-      return ConstantInt::get(Ty, static_cast<uint16_t>(static_cast<int16_t>(D)));
+      return ConstantInt::get(Ty, static_cast<uint16_t>(static_cast<int16_t>(Val)));
     }
-    if (D > 65535.0)
+    if (Val > 65535.0)
       return nullptr;
-    return ConstantInt::get(Ty, D < 0.0 ? 0u : static_cast<uint16_t>(D));
+    return ConstantInt::get(Ty, Val < 0.0 ? 0u : static_cast<uint16_t>(Val));
   }
   if (Ty->isIntegerTy(1))
-    return ConstantInt::get(Ty, Val != 0.0f ? 1 : 0);
+    return ConstantInt::get(Ty, Val != 0.0 ? 1 : 0);
   return nullptr;
 }
 
-Constant *MakeResRetConst(StructType *RetTy, const std::array<float, 4> &Col,
+Constant *MakeResRetConst(StructType *RetTy, const std::array<double, 4> &Col,
                           CompType CType) {
   if (!RetTy || RetTy->getNumElements() < 4)
     return nullptr;
@@ -159,7 +157,7 @@ Constant *TryFoldTextureLoad(const CallInst *CI, const SrvTarget &Tgt) {
   const int64_t Mip = MipC->getSExtValue();
   auto *RetST = dyn_cast<StructType>(CI->getType());
   if (Mip < 0)
-    return MakeResRetConst(RetST, {0.0f, 0.0f, 0.0f, 0.0f}, Tgt.ElementCompType);
+    return MakeResRetConst(RetST, {0.0, 0.0, 0.0, 0.0}, Tgt.ElementCompType);
   if (Mip > 0)
     return nullptr; // Unknown mip chain length/contents: keep hardware ld.
 
@@ -172,7 +170,7 @@ Constant *TryFoldTextureLoad(const CallInst *CI, const SrvTarget &Tgt) {
     if (Pos < 0 || Pos >= Limits[A])
       OutOfBounds = true;
   }
-  static constexpr std::array<float, 4> kZero{0.0f, 0.0f, 0.0f, 0.0f};
+  static constexpr std::array<double, 4> kZero{0.0, 0.0, 0.0, 0.0};
   return MakeResRetConst(RetST, OutOfBounds ? kZero : Tgt.Val->Color,
                          Tgt.ElementCompType);
 }

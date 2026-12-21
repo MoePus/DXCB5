@@ -164,6 +164,8 @@ LoadedDxcb5Api gApi;
 
 SRWLOCK gStateFileLock = SRWLOCK_INIT;
 std::string gLastStateContent;
+bool gHasSeenStateFile = false;
+uint64_t gLastStateSeq = 0;
 
 std::wstring GetEnvW(const wchar_t *name) {
   DWORD n = GetEnvironmentVariableW(name, nullptr, 0);
@@ -249,10 +251,36 @@ void RefreshDynamicState() {
     return;
   const std::wstring statePath = gApi.SessionDir + L"\\hook_state.txt";
   std::string content;
-  if (!dxcb5_proxy::ReadWholeFile(statePath, content) || content.empty())
+  if (!dxcb5_proxy::ReadWholeFile(statePath, content) || content.empty()) {
+    AcquireSRWLockExclusive(&gStateFileLock);
+    if (gHasSeenStateFile &&
+        GetFileAttributesW(statePath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+      gApi.Enabled.store(false, std::memory_order_release);
+      gLastStateContent.clear();
+    }
+    ReleaseSRWLockExclusive(&gStateFileLock);
     return;
+  }
+  uint64_t seq = 0;
+  bool hasSeq = false;
+  if (const size_t pos = content.find("seq="); pos != std::string::npos) {
+    char *endPtr = nullptr;
+    const unsigned long long parsed =
+        std::strtoull(content.c_str() + pos + 4, &endPtr, 10);
+    if (endPtr != content.c_str() + pos + 4) {
+      seq = static_cast<uint64_t>(parsed);
+      hasSeq = true;
+    }
+  }
   AcquireSRWLockExclusive(&gStateFileLock);
-  if (content != gLastStateContent) {
+  if (gHasSeenStateFile && hasSeq && seq < gLastStateSeq) {
+    ReleaseSRWLockExclusive(&gStateFileLock);
+    return;
+  }
+  if (!gHasSeenStateFile || content != gLastStateContent) {
+    gHasSeenStateFile = true;
+    if (hasSeq)
+      gLastStateSeq = seq;
     gLastStateContent = content;
     if (content.find("enabled=0") != std::string::npos)
       gApi.Enabled.store(false, std::memory_order_release);
@@ -548,7 +576,7 @@ int CompileUberWithGecFallback(const char *srcStr, size_t srcLen,
   return rc;
 }
 
-bool IsJsonBoolOptionTrue(const std::string &json, const char *key) {
+bool IsJsonBoolOptionFalse(const std::string &json, const char *key) {
   const std::string pat = std::string("\"") + key + "\"";
   const size_t pos = json.find(pat);
   if (pos == std::string::npos)
@@ -561,7 +589,7 @@ bool IsJsonBoolOptionTrue(const std::string &json, const char *key) {
          (json[i] == ' ' || json[i] == '\t' || json[i] == '\r' ||
           json[i] == '\n'))
     ++i;
-  return json.compare(i, 4, "true") == 0;
+  return json.compare(i, 5, "false") == 0;
 }
 
 bool HasUnpreprocessedStageConditionals(std::string_view srcView) {
@@ -774,9 +802,10 @@ bool TryServeManifestMultiPass(const void *pSrcData, size_t srcLen,
     // to single-stage specialization unless compact_globals is enabled.
   }
 
-  // Single-stage manifest specialization (skip if compact_globals is true
-  // without a VS:PS pair to prevent VS/PS $Globals offset collisions!).
-  if (IsJsonBoolOptionTrue(manifestJson, "compact_globals"))
+  // Single-stage manifest specialization (skip unless compact_globals is
+  // explicitly false, since SpecOptions::CompactGlobals defaults to true and
+  // compacting $Globals without a VS:PS pair causes offset collisions!).
+  if (!IsJsonBoolOptionFalse(manifestJson, "compact_globals"))
     return false;
 
   dxcb5_uber_options stO{entry, pTarget, "2018", srcName, nullptr, 0,

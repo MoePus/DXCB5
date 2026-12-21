@@ -8,6 +8,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <string>
 
 namespace dxcb5 {
@@ -39,6 +40,11 @@ bool IsKnownDisableablePass(const char *Start, size_t Len) {
   return false;
 }
 
+std::mutex &DisabledPassMutex() {
+  static std::mutex M;
+  return M;
+}
+
 std::string &DisabledPassListStorage() {
   static std::string List;
   return List;
@@ -67,6 +73,7 @@ bool IsPassEnabled(const std::string &DisableList, PassId Id) {
 } // namespace
 
 bool SetDisabledOptimizationPasses(const char *PassList) {
+  std::lock_guard<std::mutex> Lock(DisabledPassMutex());
   if (!PassList || !*PassList) {
     DisabledPassListStorage().clear();
     return true;
@@ -94,12 +101,13 @@ bool SetDisabledOptimizationPasses(const char *PassList) {
 }
 
 std::string GetDisabledOptimizationPasses() {
+  std::lock_guard<std::mutex> Lock(DisabledPassMutex());
   return DisabledPassListStorage();
 }
 
 void OptimizeSsaMir(SsaProgram &Ssa) {
   llvm::TimeTraceScope Scope("DXCB5 Optimize SSA MIR", llvm::StringRef());
-  const std::string &DisableList = DisabledPassListStorage();
+  const std::string DisableList = GetDisabledOptimizationPasses();
   auto RunPass = [&](PassId Id, auto &&Fn) -> bool {
     if (!IsPassEnabled(DisableList, Id))
       return false;

@@ -404,6 +404,8 @@ bool UsesInputCoverage(const MirProgram &program) {
 }
 
 void EmitDeclarations(CShaderAsm &assembler, const MirProgram &program) {
+  if (program.GlobalFlags)
+    assembler.EmitGlobalFlagsDecl(program.GlobalFlags);
   for (const auto &buffer : program.ConstantBuffers) {
     assert(buffer.Slot < D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT &&
            buffer.Size && buffer.Size <= D3D11_REQ_CONSTANT_BUFFER_ELEMENT_COUNT * 16);
@@ -457,6 +459,7 @@ uint64_t ShaderFeatures(const MirProgram &program) {
   }
   bool hasUav = false;
   bool hasHighUav = false;
+  bool hasRov = false;
   for (const auto &res : program.Resources) {
     if (res.Type == D3D_SIT_UAV_RWTYPED ||
         res.Type == D3D_SIT_UAV_RWSTRUCTURED ||
@@ -465,14 +468,30 @@ uint64_t ShaderFeatures(const MirProgram &program) {
       hasUav = true;
       if (res.Slot >= D3D11_PS_CS_UAV_REGISTER_COUNT)
         hasHighUav = true;
+      if (res.UavFlags & D3D11_SB_RASTERIZER_ORDERED_ACCESS)
+        hasRov = true;
     }
   }
   if (hasUav && program.ShaderStage == Stage::Vertex)
     features |= DXIL::ShaderFeatureInfo_UAVsAtEveryStage;
   if (hasHighUav)
     features |= DXIL::ShaderFeatureInfo_64UAVs;
+  if (hasRov)
+    features |= DXIL::ShaderFeatureInfo_ROVs;
   for (const auto &inst : program.Instructions) {
-    if (inst.Opcode == D3D11_SB_OPCODE_LD_UAV_TYPED) {
+    if (inst.Opcode != D3D11_SB_OPCODE_LD_UAV_TYPED)
+      continue;
+    bool needsAdditional = true;
+    if (inst.Operands.size() >= 3 && inst.Operands[2].Kind == OperandKind::Uav) {
+      const uint32_t slot = inst.Operands[2].Index;
+      for (const auto &res : program.Resources) {
+        if (res.Type == D3D_SIT_UAV_RWTYPED && res.Slot == slot) {
+          needsAdditional = res.Components > 1;
+          break;
+        }
+      }
+    }
+    if (needsAdditional) {
       features |= DXIL::ShaderFeatureInfo_TypedUAVLoadAdditionalFormats;
       break;
     }

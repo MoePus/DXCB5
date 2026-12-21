@@ -3,6 +3,7 @@
 #include "Mir/SsaAnalysis.h"
 #include "dxcb5/InstructionInfo.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/TimeProfiler.h"
 #include <algorithm>
@@ -176,9 +177,18 @@ bool MatchFixedTripCount(const SsaProgram &Ssa, const NaturalLoop &Loop,
       HasLatch = true;
     }
   }
-  if (!HasStart || !HasLatch || Start >= Bound || (Bound - Start) < 2u ||
-      (Bound - Start) > 256u)
+  if (!HasStart || !HasLatch)
     return false;
+  if (Cmp.Opcode == D3D10_SB_OPCODE_ILT) {
+    const int64_t S = static_cast<int32_t>(Start);
+    const int64_t B = static_cast<int32_t>(Bound);
+    const int64_t Diff = B - S;
+    if (Diff < 2 || Diff > 256)
+      return false;
+  } else {
+    if (Start >= Bound || (Bound - Start) < 2u || (Bound - Start) > 256u)
+      return false;
+  }
 
   Out = {CD.Block, CD.Index, BoundSide, Bound};
   return true;
@@ -339,6 +349,7 @@ bool TryPeelLoopLastIter(SsaProgram &Ssa, const SsaDomTree &Dom,
 
   // Map every Header phi to its Latch back-edge value (which dominates Exit).
   llvm::DenseMap<uint32_t, Operand> Remap;
+  llvm::DenseSet<uint32_t> ImmBackedgePhis;
   for (const auto &Phi : Ssa.Blocks[Loop.Header].Phis) {
     if (Phi.Dead)
       continue;
@@ -347,9 +358,47 @@ bool TryPeelLoopLastIter(SsaProgram &Ssa, const SsaDomTree &Dom,
         if (In.Value.Kind != OperandKind::Temp &&
             In.Value.Kind != OperandKind::Immediate)
           return false;
+        if (In.Value.Kind == OperandKind::Immediate)
+          ImmBackedgePhis.insert(Phi.Result);
         Remap[Phi.Result] = In.Value;
         break;
       }
+    }
+  }
+  if (!ImmBackedgePhis.empty()) {
+    auto HasImmRel = [&](const Operand &Op) {
+      return Op.RelativeRegister != UINT32_MAX &&
+             ImmBackedgePhis.count(Op.RelativeRegister) != 0;
+    };
+    for (uint32_t Idx : SliceIndices) {
+      const auto &Inst = Ssa.Blocks[Loop.Header].Insts[Idx];
+      if (HasImmRel(Inst.Dest))
+        return false;
+      for (const auto &Src : Inst.Sources)
+        if (HasImmRel(Src))
+          return false;
+    }
+    for (uint32_t B = 0; B < Ssa.Blocks.size(); ++B) {
+      if (Loop.InLoop[B] || !Dom.Reachable(B))
+        continue;
+      const auto &Blk = Ssa.Blocks[B];
+      for (const auto &Phi : Blk.Phis)
+        if (!Phi.Dead)
+          for (const auto &In : Phi.Inputs)
+            if (HasImmRel(In.Value))
+              return false;
+      for (const auto &Inst : Blk.Insts) {
+        if (Inst.Dead)
+          continue;
+        if (HasImmRel(Inst.Dest) || HasImmRel(Inst.AuxDest))
+          return false;
+        for (const auto &Src : Inst.Sources)
+          if (HasImmRel(Src))
+            return false;
+      }
+      if ((Blk.Kind == FlowKind::Branch || Blk.Kind == FlowKind::Switch) &&
+          HasImmRel(Blk.Condition))
+        return false;
     }
   }
 

@@ -249,7 +249,7 @@ private:
 };
 
 bool DoubleToUInt32Checked(double V, uint32_t &Out) {
-  if (!std::isfinite(V) || V < 0.0 || V > 4294967295.0)
+  if (!std::isfinite(V) || V < 0.0 || V > 4294967295.0 || std::trunc(V) != V)
     return false;
   Out = static_cast<uint32_t>(V);
   return true;
@@ -306,7 +306,7 @@ bool ParseTextureDims(const JsonValue &Dims, const std::string &Key,
       Dims.ArrVal[0].Type != JsonValue::Kind::Number ||
       Dims.ArrVal[1].Type != JsonValue::Kind::Number ||
       !DoubleToUInt32Checked(Dims.ArrVal[0].NumVal, W) ||
-      !DoubleToUInt32Checked(Dims.ArrVal[1].NumVal, H)) {
+      !DoubleToUInt32Checked(Dims.ArrVal[1].NumVal, H) || W == 0 || H == 0) {
     Error = "invalid const_textures dims for '" + Key + "'";
     return false;
   }
@@ -317,7 +317,7 @@ bool ParseTextureDims(const JsonValue &Dims, const std::string &Key,
   if (Dims.ArrVal.size() >= 3) {
     uint32_t D = 0;
     if (Dims.ArrVal[2].Type != JsonValue::Kind::Number ||
-        !DoubleToUInt32Checked(Dims.ArrVal[2].NumVal, D)) {
+        !DoubleToUInt32Checked(Dims.ArrVal[2].NumVal, D) || D == 0) {
       Error = "invalid const_textures depth for '" + Key + "'";
       return false;
     }
@@ -347,15 +347,18 @@ bool ParseTexturesSection(const JsonValue &Obj, SpecManifest &Out,
         Error = "non-numeric const_textures color for '" + KV.first + "'";
         return false;
       }
-      TV.Color[I] = static_cast<float>(VArr->ArrVal[I].NumVal);
+      TV.Color[I] = VArr->ArrVal[I].NumVal;
     }
     if (const JsonValue *Dims = Entry.Find("dims")) {
       if (!ParseTextureDims(*Dims, KV.first, TV, Error))
         return false;
     }
     if (const JsonValue *B = Entry.Find("address_border")) {
-      if (B->Type == JsonValue::Kind::Bool)
-        TV.AddressBorder = B->BoolVal;
+      if (B->Type != JsonValue::Kind::Bool) {
+        Error = "invalid const_textures address_border for '" + KV.first + "'";
+        return false;
+      }
+      TV.AddressBorder = B->BoolVal;
     }
     Out.ConstTextures[KV.first] = TV;
   }
