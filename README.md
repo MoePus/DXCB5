@@ -14,16 +14,25 @@ Comparison against Unity 2022.3.22f1's bundled FXC (`D3DCompiler_47.dll`) on ful
 | Shader (Full Feature) | Metric | Unity FXC | DXCB5 | Diff |
 | :--- | :--- | ---: | ---: | ---: |
 | **lilToon 2.4.1** | Compile Time (VS + PS) | 1,218 ms | **361 ms** | **3.4× faster** |
-| | 2-Pass Specialize (VS + PS)* | 1,218 ms | **41 ms** | **29.7× faster** (269 ms Uber DXIL once) |
 | | Instructions (VS + PS) | 3,259 (1,442 + 1,817) | 3,292 (1,449 + 1,843) | +1.0% (24/25 vs 28/28 temps) |
 | | GPU Frame Time (RTX 4080, 1024²) | 0.188 ms | **0.182 ms** | **-3.2%** |
 | **Poiyomi Pro 8.0** | Compile Time (VS + PS) | 741 ms | **345 ms** | **2.1× faster** |
-| | 2-Pass Specialize (VS + PS)* | 741 ms | **38 ms** | **19.4× faster** (210 ms Uber DXIL once) |
 | | Instructions (VS + PS) | 2,478 (51 + 2,427) | **2,225** (52 + 2,173) | **-10.2%** (4/19 vs 4/19 temps) |
 | | GPU Frame Time (RTX 4080, 1024²) | 0.267 ms | **0.227 ms** | **-15.2%** |
 
-*\*2-Pass mode (`dxcb5_spec.h`) compiles the shader to Uber DXIL once (`dxcb5_compile_uber_dxil`), then specializes each variant/material directly from DXIL to SM5.0 DXBC (`dxcb5_specialize_pair`) without re-running the HLSL frontend. On unmodified lilToon 2.4.1, freezing unused `_Use*` toggles to a typical avatar material (Shadow + Normal + MatCap + Rim) further reduces Pass 2 to **30 ms** and PS instructions from 1,843 to **510** (-72.3%, 15 temps).*
 *GPU times measured with interleaved dual-order D3D11 hardware timestamp queries (160 samples per shader, 0 disjoint frames); both shaders produce 0.0 maximum pixel delta vs FXC across 1,048,576 pixels.*
+
+### Multi-Variant Compilation (2-Pass Mode)
+
+Real 64-variant batch on unmodified **lilToon 2.4.1** `ForwardBase` (`2⁶` combinations of `SHADOW`, `MATCAP`, `RIMLIGHT`, `EMISSION_1ST`, `REFLECTION`, `GLITTER`; `vs_5_0` + `ps_5_0`, `-O3`):
+
+| Compiler | Total Time (64 Variants) | Per Variant | Avg Instructions (VS + PS) | Speedup vs FXC |
+| :--- | ---: | ---: | ---: | ---: |
+| **Unity FXC** | 64.74 s | 1,012 ms | 2,841 | 1.0× |
+| **DXCB5 (1-Pass)** | 21.18 s | 331 ms | 2,875 | **3.1×** |
+| **DXCB5 (2-Pass, `dxcb5_spec.h`)** | **2.81 s** *(0.27 s Uber + 2.53 s × 64)* | **39.6 ms** | 2,869 | **23.1×** |
+
+*2-Pass mode compiles Uber DXIL once (`dxcb5_compile_uber_dxil`), then specializes all 64 variants directly from DXIL to SM5.0 DXBC (`dxcb5_specialize_pair`) without re-running the HLSL frontend.*
 
 ## Features
 
